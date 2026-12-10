@@ -13,9 +13,10 @@ const post = new Post(renderer)
 const scene = new Prologue()
 
 // ---- sizing + adaptive quality: protects frame rate on weaker phones ----
-const perf = { scale: 1, ema: 16.7, slow: 0, fast: 0, dpr: 1 }
+const phone = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700
+const perf = { scale: phone ? 0.7 : 1, ema: 16.7, slow: 0, fast: 0, dpr: 1, maxDpr: phone ? 1.5 : 2 }
 function resize() {
-  perf.dpr = Math.min(window.devicePixelRatio || 1, 2)
+  perf.dpr = Math.min(window.devicePixelRatio || 1, perf.maxDpr)
   const w = window.innerWidth, h = window.innerHeight
   renderer.setPixelRatio(perf.dpr)
   renderer.setSize(w, h, false)
@@ -28,8 +29,8 @@ resize()
 function adapt(frameMs) {
   perf.ema += (frameMs - perf.ema) * 0.05
   if (perf.ema > 21) { perf.slow += frameMs / 1000; perf.fast = 0 } else if (perf.ema < 14.5) { perf.fast += frameMs / 1000; perf.slow = 0 } else { perf.slow = perf.fast = 0 }
-  if (perf.slow > 1.5 && perf.scale > 0.5) { perf.scale = Math.max(0.5, perf.scale - 0.1); perf.slow = 0; resize() }
-  if (perf.fast > 6 && perf.scale < 1) { perf.scale = Math.min(1, perf.scale + 0.05); perf.fast = 0; resize() }
+  if (perf.slow > 0.8 && perf.scale > 0.4) { perf.scale = Math.max(0.4, perf.scale - 0.1); perf.slow = 0; resize() }
+  if (perf.fast > 8 && perf.scale < (phone ? 0.85 : 1)) { perf.scale = Math.min(phone ? 0.85 : 1, perf.scale + 0.05); perf.fast = 0; resize() }
 }
 
 // ---- start (needs one tap so the browser allows sound) ----

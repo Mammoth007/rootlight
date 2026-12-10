@@ -3,6 +3,7 @@ import { world, tween, sleep } from '../core/state.js'
 import { input } from '../core/input.js'
 import { audio } from '../core/audio.js'
 import { say, codex, hint } from '../ui/voice.js'
+import { Chapter1 } from './chapter1.js'
 
 // Real stellar nucleosynthesis: the elements a massive star builds, in order, until iron ends it.
 const GLINTS = [
@@ -25,7 +26,7 @@ const NOISE = /* glsl */ `
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1.,0.)), f.x), mix(hash(i+vec2(0.,1.)), hash(i+vec2(1.,1.)), f.x), f.y); }
-float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++){ v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
 `
 const QUAD_VERT = `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const additive = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }
@@ -58,6 +59,7 @@ export class Prologue {
     this.hollowEdge = -1
     this.reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
     this._build()
+    this.ch1 = new Chapter1(this, U)
   }
 
   _build() {
@@ -77,9 +79,9 @@ export class Prologue {
         fragmentShader: `${NOISE} varying vec2 vUv; varying vec3 vW; uniform vec3 uA, uB; uniform float uSeed, uPar, uAlpha, uTime, uCamX;
           void main(){
             vec2 p = vUv * vec2(5.0, 3.0) + vec2(uCamX * uPar * 0.02, 0.0) + uSeed;
-            float n = fbm(p + fbm(p * 0.7 + uTime * 0.01));
+            float n = fbm(p + uTime * 0.004);
             float m = smoothstep(0.36, 0.86, n);
-            vec3 col = mix(uA, uB, fbm(p * 1.7 + 3.0));
+            vec3 col = mix(uA, uB, smoothstep(0.3, 0.9, n));
             float edge = smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x) * smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
             gl_FragColor = vec4(col * m * edge * uAlpha * 1.9, 1.0); }`,
       }))
@@ -131,7 +133,7 @@ export class Prologue {
           vec3 c = mix(vec3(1.0, 0.72, 0.33), vec3(1.0, 0.95, 0.84), travelled);
           gl_FragColor = vec4(c * (core + halo) * i, 1.0); }`,
     }))
-    this.line.position.set(430, 0, 0); this.line.renderOrder = 6
+    this.line.position.set(430, 0, 0); this.line.renderOrder = 4.5
     S.add(this.line)
 
     // Glints (the elements)
@@ -229,9 +231,8 @@ export class Prologue {
     ])
     this.mode = 'free'
     say('Look. There was more than a line.', 3000)
-    say('Chapter 1 \u2014 The Unfolding', 2600)
-    hint('Hold to steer')
-    await sleep(9000); hint(null)
+    say('Chapter 1 \u2014 The Gathering', 2600)
+    this.ch1.begin()
   }
 
   bite() {
@@ -265,6 +266,7 @@ export class Prologue {
       dx += (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (left ? 1 : 0)
       dy += (up ? 1 : 0) - (down ? 1 : 0)
     }
+    if (this.mode === 'free') this.ch1.apply(this.v, this.p, dt)
     const ax = 1 - Math.exp(-dt * 3.2)
     this.v.x += (dx * speed - this.v.x) * ax
     this.v.y += (dy * speed - this.v.y) * ax
@@ -290,6 +292,10 @@ export class Prologue {
       this.hollowX += 0.85 * dt
       if (this.p.x - this.hollowX < 1.3) this.bite()
     }
+    // Danger music: how close is the Hollow?
+    if (this.mode === 'line' && this.hollowX > -900) audio.setTension(Math.max(0, Math.min(1, 1 - (this.p.x - this.hollowX - 1.3) / 8)))
+    else if (this.mode !== 'free') audio.setTension(0)
+    this.ch1.update(dt)
 
     // Bursts + trail
     for (const b of this.bursts) { if (b.pts.visible) { b.t += dt; b.mat.uniforms.uT.value = b.t; if (b.t > 1.7) b.pts.visible = false } }
@@ -299,8 +305,11 @@ export class Prologue {
 
     // Camera follows with a little lead
     const f = 1 - Math.exp(-dt * 2.6)
-    this.camX += (this.p.x + this.v.x * 0.55 + (this.mode === 'line' ? 2.5 : 0) - this.camX) * f
-    this.camY += ((this.mode === 'line' ? 0 : this.p.y * 0.55) - this.camY) * f
+    const c1 = this.ch1.active
+    const tx = c1 ? (this.p.x + this.ch1.center.x) * 0.5 : this.p.x + this.v.x * 0.55 + (this.mode === 'line' ? 2.5 : 0)
+    const ty = c1 ? (this.p.y + this.ch1.center.y) * 0.5 : (this.mode === 'line' ? 0 : this.p.y * 0.55)
+    this.camX += (tx - this.camX) * f
+    this.camY += (ty - this.camY) * f
     this.shake = Math.max(0, this.shake - dt * 1.4)
   }
 
@@ -333,7 +342,8 @@ export class Prologue {
 
     this.spark.position.set(this.p.x, this.p.y, 0)
     this.sparkMat.uniforms.uI.value = 0.9 + world.light * 0.7
-    this.nebulae.forEach((n) => { n.position.x = this.camX; n.position.y = this.camY * 0.8 })
+    this.ch1.prepare()
+    this.nebulae.forEach((n) => { n.visible = d > 0.03; n.position.x = this.camX; n.position.y = this.camY * 0.8 })
 
     // where is the Hollow's edge on screen?
     if (this.mode === 'line' && this.hollowX > -900) {

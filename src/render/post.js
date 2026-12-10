@@ -51,13 +51,17 @@ float bayer8(vec2 p){
 void main(){
   vec2 frag = vUv * uRes;
 
-  // The Hollow: patches of the world that forget their detail
-  float n = noise(vUv * vec2(4.0, 2.5) + vec2(uTime * 0.05, 0.0));
+  // The Hollow: whole blocks of the picture forget their detail. The mask is measured once per
+  // big block, so its edge is clean and blocky instead of smeared.
+  float big = uCell * 7.0;
+  vec2 bid = floor(frag / big);
+  vec2 buv = (bid + 0.5) * big / uRes;
+  float n = noise(buv * vec2(4.0, 2.5) + vec2(uTime * 0.05, 0.0));
   float thr = 1.0 - uHollow * 1.15;
-  float cover = uHollow > 0.001 ? smoothstep(thr, thr + 0.12, n) : 0.0;
+  float cover = uHollow > 0.001 ? step(thr, n) : 0.0;
   float front = uEdge + (n - 0.5) * 0.18;
-  float creep = 1.0 - smoothstep(front - 0.04, front + 0.04, vUv.x);
-  float m = clamp(max(cover, creep), 0.0, 1.0);
+  float creep = 1.0 - step(front, buv.x);
+  float m = max(cover, creep);
 
   // Big pixels (and bigger still inside the Hollow)
   float cell = uCell * (1.0 + m * 6.0);
