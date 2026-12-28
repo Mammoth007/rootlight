@@ -7,13 +7,13 @@ import { Chapter1 } from './chapter1.js'
 
 // Real stellar nucleosynthesis: the elements a massive star builds, in order, until iron ends it.
 const GLINTS = [
-  { x: 14,  name: 'Carbon',    fact: 'Forged when three helium nuclei fuse inside a star.',                       color: 0xffb454 },
-  { x: 27,  name: 'Oxygen',    fact: 'Made in massive stars. Much of what you breathe was born in one.',          color: 0xffd08a },
-  { x: 41,  name: 'Neon',      fact: 'Created as a star burns carbon late in its life.',                          color: 0xff8f6b },
-  { x: 56,  name: 'Magnesium', fact: 'Built deep in the core, in the star\u2019s final stretch.',                 color: 0xffe3a8 },
-  { x: 73,  name: 'Silicon',   fact: 'Burns in the last days of a massive star. The rock of worlds starts here.', color: 0xb9d4ff },
-  { x: 92,  name: 'Sulfur',    fact: 'Forged in the final weeks, alongside silicon.',                             color: 0xfff1b0 },
-  { x: 114, name: 'Iron',      fact: 'Fusing iron takes energy instead of making it. The core collapses. The star ends.', color: 0xffffff },
+  { x: 28,  sym: 'C',  name: 'Carbon',    line: 'Carbon. The backbone of everything that will ever grow.',   fact: 'Forged when three helium nuclei fuse inside a star.',                       color: 0xffb454 },
+  { x: 52,  sym: 'O',  name: 'Oxygen',    line: 'Oxygen. Water, rust, air: all of it waiting to happen.',     fact: 'Made in massive stars. Much of what you breathe was born in one.',          color: 0xffd08a },
+  { x: 78,  sym: 'Ne', name: 'Neon',      line: 'Neon. The star burns hotter now, and faster.',               fact: 'Created as a star burns carbon late in its life.',                          color: 0xff8f6b },
+  { x: 106, sym: 'Mg', name: 'Magnesium', line: 'Magnesium. Every leaf will one day hold a little of it.',    fact: 'Built deep in the core, in the star\u2019s final stretch. Chlorophyll contains magnesium.', color: 0xffe3a8 },
+  { x: 136, sym: 'Si', name: 'Silicon',   line: 'Silicon. The bones of mountains that do not exist yet.',     fact: 'Burns in the last days of a massive star. The rock of worlds starts here.', color: 0xb9d4ff },
+  { x: 168, sym: 'S',  name: 'Sulfur',    line: 'Sulfur. There is very little time left.',                    fact: 'Forged in the final weeks, alongside silicon.',                             color: 0xfff1b0 },
+  { x: 202, sym: 'Fe', name: 'Iron',      line: 'Iron. The end of the line.',                                 fact: 'Fusing iron takes energy instead of making it. The core collapses. The star ends.', color: 0xffffff },
 ]
 
 // ---- shared uniforms (one object, used by every material) ----
@@ -144,6 +144,15 @@ export class Prologue {
       S.add(m); return { ...g, mesh: m, mat, got: false, i }
     })
 
+    // Name labels that float above each element (HTML text, projected from the world each frame)
+    this.labelsEl = document.createElement('div'); this.labelsEl.id = 'labels'
+    document.body.appendChild(this.labelsEl)
+    this.glints.forEach((g) => {
+      const el = document.createElement('div'); el.className = 'elabel'
+      el.innerHTML = `<i>${g.sym}</i><b>${g.name}</b>`
+      this.labelsEl.appendChild(el); g.el = el; g.la = 0; g.rise = 0
+    })
+
     // Spark + trail
     this.sparkMat = glowMaterial(0xffc46b)
     this.spark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.sparkMat)
@@ -196,9 +205,11 @@ export class Prologue {
   async start() {
     this.mode = 'line'
     audio.setLevel(0)
-    await sleep(1400)
-    await say('Something ended.', 2200)
-    await say('Something is traveling.', 2600)
+    await sleep(2200)
+    say('Something ended.', 2600)
+    say('A star, older than any name, has gone out.', 3200)
+    say('Its ashes are still traveling.', 3000)
+    await sleep(3500)
     hint('Hold to travel')
     this.hinting = true
   }
@@ -211,6 +222,7 @@ export class Prologue {
     this.burst(g.mesh.position.x, 0, g.color)
     g.mesh.visible = false
     codex(g.name, g.fact)
+    if (g.i < GLINTS.length - 1) say(g.line, 3200)
     tween('light', 0.12 + this.collected * 0.1, 1.2, 'out')
     if (this.hinting) { hint(null); this.hinting = false }
     if (this.collected === GLINTS.length) this.unfold()
@@ -219,19 +231,34 @@ export class Prologue {
   async unfold() {
     this.mode = 'unfolding'
     this.hollowX = -999
-    say('The star is gone.', 2200)
-    say('Its ashes are not.', 2600)
-    await sleep(3200)
+    audio.setTension(0)
+    await sleep(1200)
+    // The star's last breath: one white flash, then dark
+    tween('light', 1.7, 0.5, 'out').then(() => tween('light', 0.0, 3.5, 'inOut'))
+    await say(GLINTS[GLINTS.length - 1].line, 2600)
+    await say('Iron cannot feed a star.', 3000)
+    await say('So the star fell in on itself.', 3400)
+    await sleep(1800)
+    await say('And then, nothing.', 3200)
+    await sleep(2200)
+
+    // The slow return: light first, then shape, then depth
+    tween('light', 0.5, 7, 'inOut')
+    await say('But light does not know how to stop.', 3800)
+    audio.setOpen(0.4)
+    await Promise.all([tween('pixel', 3, 10, 'inOut'), say('Slowly, the dark began to remember shapes.', 4200)])
+    await Promise.all([
+      tween('pixel', 2, 9, 'inOut'), tween('dither', 0.5, 9, 'inOut'), tween('dimension', 0.18, 10, 'inOut'),
+      say('Dust drifted. Gravity noticed.', 4000),
+    ])
     audio.bloom()
     await Promise.all([
-      tween('dimension', 1, 9, 'inOut'),
-      tween('pixel', 1, 8, 'inOut'),
-      tween('dither', 0, 7, 'inOut'),
-      tween('light', 1.0, 7, 'inOut'),
+      tween('dimension', 1, 16, 'inOut'), tween('pixel', 1, 13, 'inOut'),
+      tween('dither', 0, 12, 'inOut'), tween('light', 1.0, 13, 'inOut'),
+      say('And the line unfolded.', 3600).then(() => say('There was more than a line.', 4200)),
     ])
     this.mode = 'free'
-    say('Look. There was more than a line.', 3000)
-    say('Chapter 1 \u2014 The Gathering', 2600)
+    say('Chapter 1 \u2014 The Gathering', 3000)
     this.ch1.begin()
   }
 
@@ -253,7 +280,7 @@ export class Prologue {
     const left = k.has('ArrowLeft') || k.has('KeyA')
     const up = k.has('ArrowUp') || k.has('KeyW'), down = k.has('ArrowDown') || k.has('KeyS')
 
-    let dx = 0, dy = 0, speed = 3.4
+    let dx = 0, dy = 0, speed = 2.7
     if (this.mode === 'line') {
       dx = (right ? 1 : 0) - (left ? 0.6 : 0)
     } else if (this.mode === 'free') {
@@ -289,9 +316,10 @@ export class Prologue {
 
     // The Hollow creeps in from behind
     if (this.mode === 'line' && this.time > 6) {
-      this.hollowX += 0.85 * dt
+      this.hollowX += 0.62 * dt
       if (this.p.x - this.hollowX < 1.3) this.bite()
     }
+
     // Danger music: how close is the Hollow?
     if (this.mode === 'line' && this.hollowX > -900) audio.setTension(Math.max(0, Math.min(1, 1 - (this.p.x - this.hollowX - 1.3) / 8)))
     else if (this.mode !== 'free') audio.setTension(0)
@@ -343,6 +371,21 @@ export class Prologue {
     this.spark.position.set(this.p.x, this.p.y, 0)
     this.sparkMat.uniforms.uI.value = 0.9 + world.light * 0.7
     this.ch1.prepare()
+    {
+      const showLabels = this.mode === 'line'
+      const W = window.innerWidth, Hh = window.innerHeight, v3 = new THREE.Vector3()
+      for (const g of this.glints) {
+        const dist = Math.abs(g.x - this.p.x)
+        let target = showLabels ? Math.min(1, Math.max(0, 1 - (dist - 7) / 11)) : 0
+        if (g.got) { target = 0; g.rise = Math.min(46, g.rise + 0.7) }
+        g.la += (target - g.la) * (g.got ? 0.05 : 0.12)
+        if (g.la < 0.01) { if (g.el.style.opacity !== '0') g.el.style.opacity = '0'; continue }
+        v3.set(g.x, 1.25, 0).project(c)
+        const sx = (v3.x * 0.5 + 0.5) * W, sy = (-v3.y * 0.5 + 0.5) * Hh - g.rise
+        g.el.style.opacity = g.la.toFixed(3)
+        g.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`
+      }
+    }
     this.nebulae.forEach((n) => { n.visible = d > 0.03; n.position.x = this.camX; n.position.y = this.camY * 0.8 })
 
     // where is the Hollow's edge on screen?
