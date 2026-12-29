@@ -161,12 +161,11 @@ export class Chapter1 {
     audio.bloom()
     codex('A planet', 'Our own solar system\u2019s planets formed this way, about 4.6 billion years ago, from a spinning disk of gas and dust.')
     say('A world.', 2600)
-    say('Cold, and waiting.', 2600)
-    await sleep(5200)
-    say('Chapter 2 \u2014 The Cold', 3000)
-    say('To be continued.', 3000)
+    await say('Cold, and waiting.', 2600)
+    await sleep(2500)
+    this.h.ch2.begin()
   }
-
+  
   prepare() {
     if (!this.active) return
     const r = 0.35 + 1.9 * this.acc

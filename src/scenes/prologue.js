@@ -4,6 +4,7 @@ import { input } from '../core/input.js'
 import { audio } from '../core/audio.js'
 import { say, codex, hint } from '../ui/voice.js'
 import { Chapter1 } from './chapter1.js'
+import { Chapter2 } from './chapter2.js'
 
 // Real stellar nucleosynthesis: the elements a massive star builds, in order, until iron ends it.
 const GLINTS = [
@@ -60,6 +61,7 @@ export class Prologue {
     this.reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
     this._build()
     this.ch1 = new Chapter1(this, U)
+    this.ch2 = new Chapter2(this, U)
   }
 
   _build() {
@@ -144,13 +146,22 @@ export class Prologue {
       S.add(m); return { ...g, mesh: m, mat, got: false, i }
     })
 
-    // Name labels that float above each element (HTML text, projected from the world each frame)
-    this.labelsEl = document.createElement('div'); this.labelsEl.id = 'labels'
-    document.body.appendChild(this.labelsEl)
+    // Name labels: drawn inside the scene with the same camera, so they stay glued to their element.
+    // They live in their own scene, drawn after the pixel/dither pass so the text stays sharp.
+    this.labelScene = new THREE.Scene()
     this.glints.forEach((g) => {
-      const el = document.createElement('div'); el.className = 'elabel'
-      el.innerHTML = `<i>${g.sym}</i><b>${g.name}</b>`
-      this.labelsEl.appendChild(el); g.el = el; g.la = 0; g.rise = 0
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256
+      const x = cv.getContext('2d'); x.textAlign = 'center'; x.shadowColor = 'rgba(5,6,15,0.95)'; x.shadowBlur = 14
+      x.fillStyle = '#ffb454'; x.font = '600 112px "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif'
+      x.fillText(g.sym, 256, 118)
+      x.fillStyle = '#fff1d6'; x.font = '400 46px "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif'
+      if ('letterSpacing' in x) x.letterSpacing = '9px'
+      x.fillText(g.name.toUpperCase(), 256 + 4, 196)
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
+      const geo = new THREE.PlaneGeometry(4.4, 2.2); geo.translate(0, 1.1, 0) // anchored at its bottom edge
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, opacity: 0 })
+      const m = new THREE.Mesh(geo, mat); m.position.set(g.x, 0.7, 0); m.renderOrder = 20
+      this.labelScene.add(m); g.label = m; g.la = 0; g.rise = 0
     })
 
     // Spark + trail
@@ -192,6 +203,12 @@ export class Prologue {
       S.add(pts); return { pts, mat, t: 9 }
     })
     this.burstI = 0
+  }
+
+  /** Jump the spark (and the camera) somewhere new, with no streak across the screen. */
+  teleport(x, y) {
+    this.p.set(x, y); this.v.set(0, 0); this.camX = x + 3; this.camY = -1.0
+    for (let i = 0; i < this.trailN; i++) { this.trail[i * 3] = x; this.trail[i * 3 + 1] = y }
   }
 
   burst(x, y, color) {
@@ -300,6 +317,7 @@ export class Prologue {
     this.p.x += this.v.x * dt
     if (this.mode === 'line') this.p.y += (0 - this.p.y) * (1 - Math.exp(-dt * 6))
     else this.p.y += this.v.y * dt
+    if (this.ch2.active && !this.ch2.seeded) this.ch2.constrain(this.p, this.v)
 
     if (this.hinting && right) { hint(null); this.hinting = false }
     // Idle hint
@@ -324,6 +342,7 @@ export class Prologue {
     if (this.mode === 'line' && this.hollowX > -900) audio.setTension(Math.max(0, Math.min(1, 1 - (this.p.x - this.hollowX - 1.3) / 8)))
     else if (this.mode !== 'free') audio.setTension(0)
     this.ch1.update(dt)
+    this.ch2.update(dt)
 
     // Bursts + trail
     for (const b of this.bursts) { if (b.pts.visible) { b.t += dt; b.mat.uniforms.uT.value = b.t; if (b.t > 1.7) b.pts.visible = false } }
@@ -333,9 +352,9 @@ export class Prologue {
 
     // Camera follows with a little lead
     const f = 1 - Math.exp(-dt * 2.6)
-    const c1 = this.ch1.active
-    const tx = c1 ? (this.p.x + this.ch1.center.x) * 0.5 : this.p.x + this.v.x * 0.55 + (this.mode === 'line' ? 2.5 : 0)
-    const ty = c1 ? (this.p.y + this.ch1.center.y) * 0.5 : (this.mode === 'line' ? 0 : this.p.y * 0.55)
+    const c1 = this.ch1.active, c2 = this.ch2.active
+    const tx = c2 ? this.p.x + 3.5 : c1 ? (this.p.x + this.ch1.center.x) * 0.5 : this.p.x + this.v.x * 0.55 + (this.mode === 'line' ? 2.5 : 0)
+    const ty = c2 ? -1.0 + (this.p.y - this.ch2.gy(this.p.x) - 3) * 0.3 : c1 ? (this.p.y + this.ch1.center.y) * 0.5 : (this.mode === 'line' ? 0 : this.p.y * 0.55)
     this.camX += (tx - this.camX) * f
     this.camY += (ty - this.camY) * f
     this.shake = Math.max(0, this.shake - dt * 1.4)
@@ -371,19 +390,19 @@ export class Prologue {
     this.spark.position.set(this.p.x, this.p.y, 0)
     this.sparkMat.uniforms.uI.value = 0.9 + world.light * 0.7
     this.ch1.prepare()
+    this.ch2.prepare()
     {
       const showLabels = this.mode === 'line'
-      const W = window.innerWidth, Hh = window.innerHeight, v3 = new THREE.Vector3()
+      const scale = Math.max(1, H / 10)
       for (const g of this.glints) {
         const dist = Math.abs(g.x - this.p.x)
         let target = showLabels ? Math.min(1, Math.max(0, 1 - (dist - 7) / 11)) : 0
-        if (g.got) { target = 0; g.rise = Math.min(46, g.rise + 0.7) }
+        if (g.got) { target = 0; g.rise = Math.min(1.6, g.rise + 0.012) }
         g.la += (target - g.la) * (g.got ? 0.05 : 0.12)
-        if (g.la < 0.01) { if (g.el.style.opacity !== '0') g.el.style.opacity = '0'; continue }
-        v3.set(g.x, 1.25, 0).project(c)
-        const sx = (v3.x * 0.5 + 0.5) * W, sy = (-v3.y * 0.5 + 0.5) * Hh - g.rise
-        g.el.style.opacity = g.la.toFixed(3)
-        g.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`
+        g.label.visible = g.la > 0.01
+        g.label.material.opacity = g.la
+        g.label.scale.setScalar(scale)
+        g.label.position.set(g.x, 0.7 + g.rise, 0)
       }
     }
     this.nebulae.forEach((n) => { n.visible = d > 0.03; n.position.x = this.camX; n.position.y = this.camY * 0.8 })

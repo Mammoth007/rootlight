@@ -71,6 +71,7 @@ function frame(now) {
   while (acc >= STEP) { updateTweens(STEP); scene.update(STEP); acc -= STEP }
   scene.prepare(post.sceneHeight)
   post.render(scene.scene, scene.camera, world, time, scene.hollowEdge, perf.dpr)
+    renderer.render(scene.labelScene, scene.camera) // names: same camera, drawn on top, always aligned
 }
 requestAnimationFrame(frame)
 document.addEventListener('visibilitychange', () => { last = performance.now() })

@@ -60,3 +60,19 @@ body { font-family: var(--font); color: var(--starlight); -webkit-user-select: n
 #debug output { text-align: right; color: var(--starlight); }
 #debug .stat { margin-top: 8px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { #hint.on, #intro p { animation: none; } }
+
+/* Element name labels that float above each glint */
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.elabel {
+  position: absolute; left: 0; top: 0; opacity: 0; text-align: center; white-space: nowrap; will-change: transform, opacity;
+  text-shadow: 0 0 14px rgba(5, 6, 15, 0.9), 0 0 4px rgba(5, 6, 15, 0.9);
+}
+.elabel i { display: block; font-style: normal; font-weight: 600; font-size: clamp(1.3rem, 4vw, 1.9rem); color: var(--ember); line-height: 1; }
+.elabel b { display: block; margin-top: 3px; font-weight: 400; font-size: clamp(0.7rem, 2.2vw, 0.95rem); letter-spacing: 0.22em; text-transform: uppercase; color: var(--starlight); }
+
+/* Chapter 2 checklist */
+#quest { position: fixed; left: max(20px, env(safe-area-inset-left, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 16px; font-size: 0.85rem; letter-spacing: 0.08em; color: var(--mist); opacity: 0; transition: opacity 1s ease; pointer-events: none; flex-wrap: wrap; }
+#quest.on { opacity: 1; }
+#quest span { display: inline-flex; align-items: center; gap: 7px; }
+#quest i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); display: inline-block; }
+#quest b { font-weight: 600; color: var(--starlight); }
